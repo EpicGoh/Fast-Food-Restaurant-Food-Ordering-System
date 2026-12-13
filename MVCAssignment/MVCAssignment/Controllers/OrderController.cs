@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MVCAssignment.Models;
 using System.Globalization;
+using System.Net.Mail;
 
 namespace MVCAssignment.Controllers;
 
@@ -383,6 +384,55 @@ public class OrderController(DB db, Helper hp) : Controller
             return RedirectToAction(nameof(Order));
 
         return View(order);
+    }
+
+    // POST: Order/SendReceipt
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = "Member")]
+    public async Task<IActionResult> SendReceipt(
+        int id,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+            return Challenge();
+
+        var order = await db.Orders
+            .AsNoTracking()
+            .Include(o => o.User)
+            .Include(o => o.Payment)
+            .Include(o => o.Items)
+            .ThenInclude(i => i.FoodItem)
+            .FirstOrDefaultAsync(
+                o => o.OrderId == id && o.UserId == userId,
+                cancellationToken);
+
+        if (order is null || string.IsNullOrWhiteSpace(order.User.Email))
+            return NotFound();
+
+        try
+        {
+            var pdf = ReceiptPdf.Create(order);
+
+            using var mail = new MailMessage();
+            mail.To.Add(order.User.Email);
+            mail.Subject = $"E-Receipt for Order #{order.OrderId}";
+            mail.Body = $"Dear {order.User.Username}, thank you for your order. Your e-receipt for order #{order.OrderId} is attached.";
+            mail.Attachments.Add(new Attachment(
+                new MemoryStream(pdf),
+                $"E-Receipt-Order-{order.OrderId}.pdf",
+                "application/pdf"));
+
+            hp.SendEmail(mail);
+
+            TempData["ReceiptMessage"] = $"E-receipt sent to {order.User.Email}.";
+        }
+        catch (Exception)
+        {
+            TempData["ReceiptMessage"] = "Could not send the e-receipt. Please try again later.";
+        }
+
+        return RedirectToAction(nameof(OrderDetail), new { id });
     }
 
     // POST: Order/UpdateStatus
