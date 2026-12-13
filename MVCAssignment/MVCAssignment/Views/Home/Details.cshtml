@@ -25,7 +25,7 @@
                      src="@photos[0].ImagePath"
                      alt="@Model.Name"
                      class="img-fluid rounded w-100"
-                     style="height:420px; object-fit:cover" />
+                     style="height:420px; object-fit:contain" />
 
                 @if (photos.Count > 1)
                 {
@@ -164,7 +164,7 @@
         display: block;
         width: 100px;
         height: 75px;
-        object-fit: cover;
+        object-fit: contain;
         border-radius: 0.25rem;
     }
 </style>
