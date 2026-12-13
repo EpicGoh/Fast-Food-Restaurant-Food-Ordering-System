@@ -8,11 +8,18 @@ const previousPage = document.getElementById("previousPage");
 const nextPage = document.getElementById("nextPage");
 const pageInfo = document.getElementById("pageInfo");
 const sortableHeaders = document.querySelectorAll(".sortable-th");
+const selectAllCategories = document.getElementById("selectAllCategories");
+const selectedCategoryCount = document.getElementById("selectedCategoryCount");
+const deactivateSelectedCategories = document.getElementById("deactivateSelectedCategories");
+const reactivateSelectedCategories = document.getElementById("reactivateSelectedCategories");
+const deleteSelectedCategories = document.getElementById("deleteSelectedCategories");
 
 let currentPage = 1;
 let totalPages = 1;
 let debounceTimer = null;
 let currentSort = sortSelect?.value || "name";
+const selectedCategories = new Set();
+let isBulkActing = false;
 
 function antiForgeryInput() {
     const token = document.querySelector(
@@ -46,6 +53,42 @@ function showActionMessage(message, isError = false) {
 
     status.className = `alert ${isError ? "alert-danger" : "alert-success"}`;
     status.textContent = message;
+}
+
+function updateBulkActionControls() {
+    const selectedCount = selectedCategories.size;
+    const isDisabled = selectedCount === 0 || isBulkActing;
+
+    [
+        deactivateSelectedCategories,
+        reactivateSelectedCategories,
+        deleteSelectedCategories
+    ].forEach(button => {
+        if (button) {
+            button.disabled = isDisabled;
+        }
+    });
+
+    if (selectedCategoryCount) {
+        selectedCategoryCount.textContent = `${selectedCount} selected`;
+    }
+
+    if (selectAllCategories) {
+        const checkboxes = categoryRows?.querySelectorAll(".category-select") ?? [];
+        const checkedCount = [...checkboxes]
+            .filter(checkbox => checkbox.checked)
+            .length;
+
+        selectAllCategories.checked =
+            checkboxes.length > 0 && checkedCount === checkboxes.length;
+        selectAllCategories.indeterminate =
+            checkedCount > 0 && checkedCount < checkboxes.length;
+        selectAllCategories.disabled = isBulkActing || checkboxes.length === 0;
+    }
+
+    categoryRows?.querySelectorAll(".category-select").forEach(checkbox => {
+        checkbox.disabled = isBulkActing;
+    });
 }
 
 function updateSortIndicators() {
@@ -103,8 +146,15 @@ async function loadCategories() {
         return loadCategories();
     }
 
+    selectedCategories.clear();
     categoryRows.innerHTML = data.items.map(category => `
         <tr>
+            <td>
+                <input class="category-select"
+                       type="checkbox"
+                       value="${escapeHtml(category.id)}"
+                       aria-label="Select ${escapeHtml(category.name)}">
+            </td>
             <td>${escapeHtml(category.id)}</td>
             <td>${escapeHtml(category.name)}</td>
             <td>${escapeHtml(category.description)}</td>
@@ -158,6 +208,8 @@ async function loadCategories() {
         </tr>
     `).join("");
 
+    updateBulkActionControls();
+
     if (pageInfo) {
         pageInfo.textContent =
             `Page ${data.page} of ${totalPages} (${data.totalItems} categories)`;
@@ -170,6 +222,25 @@ async function loadCategories() {
     if (nextPage) {
         nextPage.disabled = currentPage >= totalPages;
     }
+}
+
+async function postCategoryAction(action, body) {
+    const response = await fetch(action, {
+        method: "POST",
+        headers: {
+            "X-Requested-With": "XMLHttpRequest"
+        },
+        body,
+        credentials: "same-origin"
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+        throw new Error(result.message || "The category action failed.");
+    }
+
+    return result;
 }
 
 // AJAX-submit Deactivate, Reactivate, and Delete permanently forms.
@@ -192,21 +263,10 @@ categoryRows?.addEventListener("submit", async event => {
     }
 
     try {
-        const response = await fetch(form.action, {
-            method: "POST",
-            headers: {
-                "X-Requested-With": "XMLHttpRequest"
-            },
-            body: new FormData(form),
-            credentials: "same-origin"
-        });
-
-        const result = await response.json();
-
-        if (!response.ok || !result.success) {
-            throw new Error(result.message || "The category action failed.");
-        }
-
+        const result = await postCategoryAction(
+            form.action,
+            new FormData(form)
+        );
         await loadCategories();
         showActionMessage(result.message);
     } catch (error) {
@@ -219,6 +279,133 @@ categoryRows?.addEventListener("submit", async event => {
             button.disabled = false;
         }
     }
+});
+
+categoryRows?.addEventListener("change", event => {
+    const checkbox = event.target.closest(".category-select");
+    if (!checkbox) return;
+
+    if (checkbox.checked) {
+        selectedCategories.add(checkbox.value);
+    } else {
+        selectedCategories.delete(checkbox.value);
+    }
+
+    updateBulkActionControls();
+});
+
+selectAllCategories?.addEventListener("change", () => {
+    categoryRows?.querySelectorAll(".category-select").forEach(checkbox => {
+        checkbox.checked = selectAllCategories.checked;
+
+        if (checkbox.checked) {
+            selectedCategories.add(checkbox.value);
+        } else {
+            selectedCategories.delete(checkbox.value);
+        }
+    });
+
+    updateBulkActionControls();
+});
+
+async function performBulkCategoryAction(actionName, actionLabel, confirmMessage) {
+    const categoryIds = [...selectedCategories];
+    if (categoryIds.length === 0 || isBulkActing) return;
+
+    if (!window.confirm(confirmMessage(categoryIds.length))) return;
+
+    const token = document.querySelector(
+        "#antiForgeryForm input[name='__RequestVerificationToken']"
+    );
+
+    if (!token) {
+        showActionMessage(
+            "Could not update the selected categories: security token is missing.",
+            true
+        );
+        return;
+    }
+
+    const actionButton = {
+        Deactivate: deactivateSelectedCategories,
+        Reactivate: reactivateSelectedCategories,
+        DeletePermanently: deleteSelectedCategories
+    }[actionName];
+
+    isBulkActing = true;
+    updateBulkActionControls();
+    if (actionButton) {
+        actionButton.textContent = "Processing...";
+    }
+
+    let successCount = 0;
+    const failures = [];
+
+    for (const id of categoryIds) {
+        const body = new FormData();
+        body.append("__RequestVerificationToken", token.value);
+
+        try {
+            await postCategoryAction(
+                `/Category/${actionName}/${encodeURIComponent(id)}`,
+                body
+            );
+            successCount++;
+        } catch (error) {
+            failures.push({
+                id,
+                message: error.message || "The category action failed."
+            });
+        }
+    }
+
+    isBulkActing = false;
+    if (actionButton) {
+        actionButton.textContent = actionLabel;
+    }
+    updateBulkActionControls();
+
+    try {
+        await loadCategories();
+    } catch (error) {
+        showActionMessage(
+            `Processed ${successCount} category(s), but could not refresh the list: ${error.message}`,
+            true
+        );
+        return;
+    }
+
+    const categoryWord = successCount === 1 ? "category" : "categories";
+    const message = [
+        `${actionLabel}: ${successCount} ${categoryWord} processed.`,
+        ...failures.map(failure => `${failure.id}: ${failure.message}`)
+    ].join(" ");
+
+    showActionMessage(message, failures.length > 0);
+}
+
+deactivateSelectedCategories?.addEventListener("click", () => {
+    performBulkCategoryAction(
+        "Delete",
+        "Deactivate Selected",
+        count => `Deactivate ${count} selected categor${count === 1 ? "y" : "ies"}?`
+    );
+});
+
+reactivateSelectedCategories?.addEventListener("click", () => {
+    performBulkCategoryAction(
+        "Reactivate",
+        "Reactivate Selected",
+        count => `Reactivate ${count} selected categor${count === 1 ? "y" : "ies"}?`
+    );
+});
+
+deleteSelectedCategories?.addEventListener("click", () => {
+    performBulkCategoryAction(
+        "DeletePermanently",
+        "Delete Selected Permanently",
+        count => `Permanently delete ${count} selected categor${count === 1 ? "y" : "ies"}? Categories with linked food items cannot be deleted.`
+    );
 });
 
 if (searchBox) {
