@@ -25,6 +25,7 @@ public class CartController(DB db, Helper hp) : Controller
 
         var m = db.FoodItems
             .AsNoTracking()
+            .Include(f => f.Photos)
             .Where(f => cart.Keys.Contains(f.Id!))
             .ToList()
             .Select(f => new CartItem

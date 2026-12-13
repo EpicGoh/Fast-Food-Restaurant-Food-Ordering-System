@@ -24,7 +24,7 @@ else
     <div class="card border-0 shadow-sm">
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table align-middle mb-0">
+                <table class="table table-hover align-middle mb-0">
                     <thead>
                         <tr>
                             <th scope="col">Food item</th>
@@ -41,8 +41,13 @@ else
                         @foreach (var item in cartItems)
                         {
                             var maxAllowed = Math.Clamp(item.MaxAllowed, 0, 10);
+                            var photo = item.FoodItem.Photos
+                            .OrderByDescending(p => p.IsPrimary)
+                            .ThenBy(p => p.DisplayOrder)
+                            .Select(p => p.ImagePath)
+                            .FirstOrDefault();
 
-                            <tr>
+                            <tr data-photo="@photo">
                                 <td>
                                     <div class="fw-semibold">@item.FoodItem.Name</div>
                                     <small class="text-muted">@item.FoodItem.Id</small>
@@ -130,7 +135,8 @@ else
                     </tbody>
                     <tfoot>
                         <tr>
-                            <th colspan="4" class="text-end">Total</th>
+                            <th colspan="3" class="text-end">Total items</th>
+                            <th class="text-end">@cartItems.Sum(item => item.Quantity)</th>
                             <th class="text-end">@grandTotal.ToString("C")</th>
                             <th></th>
                         </tr>
@@ -175,3 +181,5 @@ else
         </div>
     </div>
 }
+
+<script src="~/js/row-photo.js" asp-append-version="true"></script>

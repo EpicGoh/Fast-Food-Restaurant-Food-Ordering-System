@@ -28,6 +28,7 @@ public class OrderController(DB db, Helper hp) : Controller
 
         var m = await db.FoodItems
             .AsNoTracking()
+            .Include(item => item.Photos)
             .Where(item => cart.Keys.Contains(item.Id!))
             .ToListAsync(cancellationToken);
 
@@ -362,6 +363,7 @@ public class OrderController(DB db, Helper hp) : Controller
             .Include(order => order.User)
             .Include(order => order.Items)
             .ThenInclude(item => item.FoodItem)
+            .ThenInclude(food => food!.Photos)
             .Include(order => order.Payment)
             .AsQueryable();
 

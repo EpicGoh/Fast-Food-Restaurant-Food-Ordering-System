@@ -123,7 +123,12 @@
                 <tbody>
                     @foreach (var item in Model.Items)
                     {
-                        <tr>
+                        var photo = item.FoodItem?.Photos
+                    .OrderByDescending(p => p.IsPrimary)
+                    .ThenBy(p => p.DisplayOrder)
+                    .Select(p => p.ImagePath)
+                    .FirstOrDefault();
+                        <tr data-photo="@photo">
                             <td>
                                 @(item.FoodItem?.Name ?? "Unavailable item")
                                 <small class="d-block text-muted">@item.FoodItemId</small>
@@ -148,6 +153,7 @@
 </div>
 
 @section Scripts {
+    <script src="~/js/row-photo.js" asp-append-version="true"></script>
     <style>
         select.js-status option {
             background: #fff;

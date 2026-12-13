@@ -2,11 +2,13 @@
 
 @{
     ViewData["Title"] = "Checkout";
+
     var products = Model.ToList();
     var cart = (Dictionary<string, int>?)ViewBag.Cart ?? new Dictionary<string, int>();
     var modifiers = (Dictionary<string, string>?)ViewBag.Modifiers ?? new Dictionary<string, string>();
     var total = products.Sum(item =>
         item.Price * cart.GetValueOrDefault(item.Id ?? string.Empty));
+    var itemCount = products.Sum(item => cart.GetValueOrDefault(item.Id ?? string.Empty));
 }
 
 <div class="mb-4">
@@ -27,7 +29,7 @@ else
         <div class="card-body">
             <h2 class="h5">Order summary</h2>
             <div class="table-responsive">
-                <table class="table align-middle mb-0">
+                <table class="table table-hover align-middle mb-0">
                     <thead>
                         <tr>
                             <th scope="col">Food item</th>
@@ -42,7 +44,12 @@ else
                         {
                             var quantity = cart.GetValueOrDefault(item.Id ?? string.Empty);
                             var note = modifiers.GetValueOrDefault(item.Id ?? string.Empty);
-                            <tr>
+                            var photo = item.Photos
+                            .OrderByDescending(p => p.IsPrimary)
+                            .ThenBy(p => p.DisplayOrder)
+                            .Select(p => p.ImagePath)
+                            .FirstOrDefault();
+                            <tr data-photo="@photo">
                                 <td>@item.Name</td>
                                 <td>
                                     @if (string.IsNullOrWhiteSpace(note))
@@ -62,7 +69,8 @@ else
                     </tbody>
                     <tfoot>
                         <tr>
-                            <th colspan="4" class="text-end">Total</th>
+                            <th colspan="3" class="text-end">Total items</th>
+                            <th class="text-end">@itemCount</th>
                             <th class="text-end">@total.ToString("C")</th>
                         </tr>
                     </tfoot>
@@ -74,7 +82,7 @@ else
     <form asp-controller="Order"
           asp-action="MakePayment"
           method="post">
-        <input type="hidden" name="orderType" value="Takeout" />
+        
 
         <div class="row align-items-center g-3">
             <div class="col-12 col-md-4">
@@ -87,6 +95,11 @@ else
 
             <div class="col-12 col-md-8">
                 <div class="d-flex flex-wrap justify-content-md-center align-items-center gap-2">
+                    <label for="orderType" class="form-label mb-0">Order type</label>
+                    <select id="orderType" name="orderType" class="form-select w-auto" required>
+                        <option value="Takeout">Takeout</option>
+                        <option value="Eat-in">Eat-in</option>
+                    </select>
                     <label for="paymentMethod" class="form-label mb-0">Select payment method</label>
                     <select id="paymentMethod"
                             name="paymentMethod"
@@ -101,4 +114,7 @@ else
             </div>
         </div>
     </form>
+}
+@section Scripts {
+    <script src="~/js/row-photo.js" asp-append-version="true"></script>
 }
