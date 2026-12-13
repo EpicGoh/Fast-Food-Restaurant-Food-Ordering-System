@@ -8,8 +8,9 @@
 <h1>Food Item Maintenance</h1>
 
 <p>
-    <a asp-action="Create" class="btn btn-primary">Add Food Item</a>
+    <a asp-action="Create" class="btn btn-primary">Add Food</a>
 </p>
+
 
 <div class="row g-2 mb-3">
     <div class="col-md-4">
@@ -45,6 +46,15 @@
 <table class="table table-striped align-middle">
     <thead>
         <tr>
+            <div class="d-flex align-items-center gap-2 mb-3">
+                <button id="deleteSelectedFoods"
+                        type="button"
+                        class="btn btn-danger"
+                        disabled>
+                    Delete Selected
+                </button>
+                <span id="selectedFoodCount" aria-live="polite">0 selected</span>
+            </div>
             <th>Photo</th>
             <th class="sortable-th" data-sort="id" role="button" tabindex="0">ID</th>
             <th class="sortable-th" data-sort="name" role="button" tabindex="0">Name</th>
