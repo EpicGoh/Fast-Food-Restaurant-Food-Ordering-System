@@ -9,11 +9,16 @@ const previousPage = document.getElementById("previousPage");
 const nextPage = document.getElementById("nextPage");
 const pageInfo = document.getElementById("pageInfo");
 const sortableHeaders = document.querySelectorAll(".sortable-th");
+const deleteSelectedFoods = document.getElementById("deleteSelectedFoods");
+const selectAllFoodItems = document.getElementById("selectAllFoodItems");
+const selectedFoodCount = document.getElementById("selectedFoodCount");
 
 let currentPage = 1;
 let totalPages = 1;
 let debounceTimer = null;
 let currentSort = sortSelect?.value || "name";
+const selectedFoodItems = new Set();
+let isBulkDeleting = false;
 
 function escapeHtml(value) {
     const element = document.createElement("div");
@@ -53,6 +58,35 @@ function showFoodActionMessage(message, isError = false) {
 
     status.className = `alert ${isError ? "alert-danger" : "alert-success"}`;
     status.textContent = message;
+}
+
+function updateBulkDeleteControls() {
+    if (deleteSelectedFoods) {
+        deleteSelectedFoods.disabled =
+            selectedFoodItems.size === 0 || isBulkDeleting;
+    }
+
+    if (selectedFoodCount) {
+        selectedFoodCount.textContent =
+            `${selectedFoodItems.size} selected`;
+    }
+
+    if (selectAllFoodItems) {
+        const checkboxes = foodRows?.querySelectorAll(".food-item-select") ?? [];
+        const checkedCount = [...checkboxes]
+            .filter(checkbox => checkbox.checked)
+            .length;
+
+        selectAllFoodItems.checked =
+            checkboxes.length > 0 && checkedCount === checkboxes.length;
+        selectAllFoodItems.indeterminate =
+            checkedCount > 0 && checkedCount < checkboxes.length;
+        selectAllFoodItems.disabled = isBulkDeleting || checkboxes.length === 0;
+    }
+
+    foodRows?.querySelectorAll(".food-item-select").forEach(checkbox => {
+        checkbox.disabled = isBulkDeleting;
+    });
 }
 
 function updateSortIndicators() {
@@ -115,6 +149,7 @@ async function loadFoodItems() {
         return loadFoodItems();
     }
 
+    selectedFoodItems.clear();
     foodRows.innerHTML = (data.items ?? []).map(item => {
         const photo = item.primaryPhoto
             ? `<img src="${escapeHtml(item.primaryPhoto)}"
@@ -124,6 +159,12 @@ async function loadFoodItems() {
 
         return `
             <tr>
+                <td>
+                    <input class="food-item-select"
+                           type="checkbox"
+                           value="${escapeHtml(item.id)}"
+                           aria-label="Select ${escapeHtml(item.name)}">
+                </td>
                 <td>${photo}</td>
                 <td>${escapeHtml(item.id)}</td>
                 <td>${escapeHtml(item.name)}</td>
@@ -155,6 +196,8 @@ async function loadFoodItems() {
         `;
     }).join("");
 
+    updateBulkDeleteControls();
+
     if (pageInfo) {
         pageInfo.textContent =
             `Page ${data.page} of ${totalPages} (${data.totalItems} items)`;
@@ -169,6 +212,25 @@ async function loadFoodItems() {
     }
 
     return true;
+}
+
+async function postFoodItemDelete(action, body) {
+    const response = await fetch(action, {
+        method: "POST",
+        headers: {
+            "X-Requested-With": "XMLHttpRequest"
+        },
+        body,
+        credentials: "same-origin"
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+        throw new Error(result.message || "Could not delete the food item.");
+    }
+
+    return result;
 }
 
 // The handler is on the table body, so it also catches forms added by later AJAX refreshes.
@@ -186,21 +248,10 @@ foodRows?.addEventListener("submit", async event => {
     if (button) button.disabled = true;
 
     try {
-        const response = await fetch(form.action, {
-            method: "POST",
-            headers: {
-                "X-Requested-With": "XMLHttpRequest"
-            },
-            body: new FormData(form),
-            credentials: "same-origin"
-        });
-
-        const result = await response.json();
-
-        if (!response.ok || !result.success) {
-            throw new Error(result.message || "Could not delete the food item.");
-        }
-
+        const result = await postFoodItemDelete(
+            form.action,
+            new FormData(form)
+        );
         await loadFoodItems();
         showFoodActionMessage(result.message || "Food item deleted.");
     } catch (error) {
@@ -211,6 +262,102 @@ foodRows?.addEventListener("submit", async event => {
 
         if (button) button.disabled = false;
     }
+});
+
+foodRows?.addEventListener("change", event => {
+    const checkbox = event.target.closest(".food-item-select");
+    if (!checkbox) return;
+
+    if (checkbox.checked) {
+        selectedFoodItems.add(checkbox.value);
+    } else {
+        selectedFoodItems.delete(checkbox.value);
+    }
+
+    updateBulkDeleteControls();
+});
+
+selectAllFoodItems?.addEventListener("change", () => {
+    foodRows?.querySelectorAll(".food-item-select").forEach(checkbox => {
+        checkbox.checked = selectAllFoodItems.checked;
+
+        if (checkbox.checked) {
+            selectedFoodItems.add(checkbox.value);
+        } else {
+            selectedFoodItems.delete(checkbox.value);
+        }
+    });
+
+    updateBulkDeleteControls();
+});
+
+deleteSelectedFoods?.addEventListener("click", async () => {
+    const itemIds = [...selectedFoodItems];
+    if (itemIds.length === 0 || isBulkDeleting) return;
+
+    const confirmMessage = itemIds.length === 1
+        ? "Delete the selected food item?"
+        : `Delete the ${itemIds.length} selected food items?`;
+
+    if (!window.confirm(confirmMessage)) return;
+
+    const token = document.querySelector(
+        "#antiForgeryForm input[name='__RequestVerificationToken']"
+    );
+
+    if (!token) {
+        showFoodActionMessage(
+            "Could not delete the selected food items: security token is missing.",
+            true
+        );
+        return;
+    }
+
+    isBulkDeleting = true;
+    updateBulkDeleteControls();
+    deleteSelectedFoods.textContent = "Deleting...";
+
+    let deletedCount = 0;
+    const failures = [];
+
+    for (const id of itemIds) {
+        const body = new FormData();
+        body.append("__RequestVerificationToken", token.value);
+
+        try {
+            await postFoodItemDelete(
+                `/FoodItem/Delete/${encodeURIComponent(id)}`,
+                body
+            );
+            deletedCount++;
+        } catch (error) {
+            failures.push({
+                id,
+                message: error.message || "Could not delete the food item."
+            });
+        }
+    }
+
+    isBulkDeleting = false;
+    deleteSelectedFoods.textContent = "Delete Selected";
+    updateBulkDeleteControls();
+
+    try {
+        await loadFoodItems();
+    } catch (error) {
+        showFoodActionMessage(
+            `Deleted ${deletedCount} item(s), but could not refresh the list: ${error.message}`,
+            true
+        );
+        return;
+    }
+
+    const message = [
+        `Deleted ${deletedCount} item(s).`,
+        ...failures.map(failure => `${failure.id}: ${failure.message}`)
+    ].join(" ");
+
+    showFoodActionMessage(message, failures.length > 0);
 });
 
 function sortByHeader(header) {
