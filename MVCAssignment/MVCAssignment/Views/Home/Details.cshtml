@@ -13,7 +13,7 @@
         .ThenBy(photo => photo.DisplayOrder)
         .ToList();
 }
-
+<link rel="stylesheet" href="~/css/Home.css" />
 <div class="container py-4">
     <a asp-action="Index" class="btn btn-secondary mb-3">Back to menu</a>
 
@@ -138,36 +138,6 @@
     </div>
 </div>
 
-<style>
-    .food-thumbnail-strip {
-        display: flex;
-        gap: 0.75rem;
-        overflow-x: auto;
-        padding: 0.25rem 0 0.75rem;
-    }
-
-    .food-thumbnail-button {
-        flex: 0 0 auto;
-        padding: 0;
-        border: 2px solid transparent;
-        border-radius: 0.375rem;
-        background: none;
-        cursor: pointer;
-    }
-
-        .food-thumbnail-button:hover,
-        .food-thumbnail-button:focus {
-            border-color: var(--bs-primary);
-        }
-
-    .food-thumbnail {
-        display: block;
-        width: 100px;
-        height: 75px;
-        object-fit: contain;
-        border-radius: 0.25rem;
-    }
-</style>
 
 @section Scripts {
     <script src="~/js/customer-details.js" asp-append-version="true"></script>
