@@ -157,7 +157,7 @@ public class FoodItemController(DB db, IWebHostEnvironment environment) : Contro
         if (!ModelState.IsValid)
         {
             await PopulateCategories(vm.Categories, cancellationToken);
-            return View(vm);
+            return IsAjaxRequest() ? ValidationProblem(ModelState) : View(vm);
         }
 
         var item = new FoodItem
@@ -201,10 +201,18 @@ public class FoodItemController(DB db, IWebHostEnvironment environment) : Contro
 
             ModelState.AddModelError(nameof(vm.Photos), ex.Message);
             await PopulateCategories(vm.Categories, cancellationToken);
-            return View(vm);
+            return IsAjaxRequest() ? ValidationProblem(ModelState) : View(vm);
         }
 
         TempData["Success"] = $"Food item {item.Id} created successfully.";
+        if (IsAjaxRequest())
+        {
+            return Json(new
+            {
+                success = true,
+                redirectUrl = Url.Action(nameof(Index))
+            });
+        }
         return RedirectToAction(nameof(Index));
     }
 
@@ -329,7 +337,7 @@ public class FoodItemController(DB db, IWebHostEnvironment environment) : Contro
                 })
                 .ToList();
 
-            return View(vm);
+            return IsAjaxRequest() ? ValidationProblem(ModelState) : View(vm);
         }
 
         item.CategoryId = vm.CategoryId;
@@ -367,10 +375,18 @@ public class FoodItemController(DB db, IWebHostEnvironment environment) : Contro
                 })
                 .ToList();
 
-            return View(vm);
+            return IsAjaxRequest() ? ValidationProblem(ModelState) : View(vm);
         }
 
         TempData["Success"] = "Food item updated successfully.";
+        if (IsAjaxRequest())
+        {
+            return Json(new
+            {
+                success = true,
+                redirectUrl = Url.Action(nameof(Index))
+            });
+        }
         return RedirectToAction(nameof(Index));
     }
 
