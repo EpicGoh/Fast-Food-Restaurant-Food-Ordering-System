@@ -8,6 +8,7 @@
     {
         ("Id", "Order No."),
         ("Date", "Date"),
+                ("Queue", "Queue No."),
         ("Type", "Type"),
         ("Status", "Status"),
         ("Items", "Items"),
@@ -102,6 +103,7 @@ else
                         <td>@(order.User?.Username ?? "Unknown")</td>
                     }
                     <td>@order.OrderDate.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td>@order.QueueNumber</td>
                     <td>@order.OrderType</td>
                     <td>
                         @if (isAdmin && order.OrderStatus != "Completed")

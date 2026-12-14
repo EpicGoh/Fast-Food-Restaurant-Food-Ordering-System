@@ -425,7 +425,7 @@ public class OrderController(DB db, Helper hp, IConfiguration config) : Controll
             searched = searched.Where(order => order.TotalAmount <= maxTotal.Value);
 
         // (2) Sorting --------------------------
-        string[] sortKeys = ["Id", "Customer", "Date", "Type", "Status", "Items", "Total", "Method", "PayStatus"];
+        string[] sortKeys = ["Id", "Customer", "Date", "Queue", "Type", "Status", "Items", "Total", "Method", "PayStatus"];
         sort = sortKeys.Contains(sort) ? sort : "Date";
         dir = dir == "asc" ? "asc" : "des";
         var desc = dir == "des";
@@ -436,6 +436,8 @@ public class OrderController(DB db, Helper hp, IConfiguration config) : Controll
                          : searched.OrderBy(o => o.OrderId),
             "Customer" => desc ? searched.OrderByDescending(o => o.User.Username)
                                : searched.OrderBy(o => o.User.Username),
+            "Queue" => desc ? searched.OrderByDescending(o => o.QueueNumber)
+: searched.OrderBy(o => o.QueueNumber),
             "Type" => desc ? searched.OrderByDescending(o => o.OrderType)
                            : searched.OrderBy(o => o.OrderType),
             "Status" => desc ? searched.OrderByDescending(o => o.OrderStatus)

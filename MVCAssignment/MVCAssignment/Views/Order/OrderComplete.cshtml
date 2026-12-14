@@ -10,6 +10,7 @@
         <p class="text-muted">
             Your order <strong>#@Model.OrderId</strong> has been placed.
         </p>
+        <p class="fs-5">Your queue number is <strong>@Model.QueueNumber</strong></p>
         <p>Status: <span class="badge text-bg-danger">@Model.OrderStatus</span></p>
         <p>Payment: <strong>@(Model.Payment?.PaymentStatus ?? "Unknown")</strong></p>
 
