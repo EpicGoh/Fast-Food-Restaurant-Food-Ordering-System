@@ -89,7 +89,7 @@ public class CategoryController(DB db) : Controller
         }
 
         if (!ModelState.IsValid)
-            return View(vm);
+            return IsAjaxRequest() ? ValidationProblem(ModelState) : View(vm);
 
         var newId = await GenerateCategoryIdAsync(cancellationToken);
 
@@ -99,7 +99,7 @@ public class CategoryController(DB db) : Controller
                 string.Empty,
                 "No more category IDs are available.");
 
-            return View(vm);
+            return IsAjaxRequest() ? ValidationProblem(ModelState) : View(vm);
         }
 
         db.Categories.Add(new Category
@@ -112,6 +112,17 @@ public class CategoryController(DB db) : Controller
         });
 
         await db.SaveChangesAsync(cancellationToken);
+
+        if (IsAjaxRequest())
+        {
+            TempData["Success"] = $"Category {name} created successfully.";
+            return Json(new
+            {
+                success = true,
+                redirectUrl = Url.Action(nameof(Index))
+            });
+        }
+
         return RedirectToAction(nameof(Index));
     }
 
@@ -197,7 +208,7 @@ public class CategoryController(DB db) : Controller
         }
 
         if (!ModelState.IsValid)
-            return View(vm);
+            return IsAjaxRequest() ? ValidationProblem(ModelState) : View(vm);
 
         var newId = vm.Id.Trim();
         var changingId = !string.Equals(
@@ -213,6 +224,17 @@ public class CategoryController(DB db) : Controller
             oldCategory.UpdatedAt = DateTime.UtcNow;
 
             await db.SaveChangesAsync(cancellationToken);
+
+            if (IsAjaxRequest())
+            {
+                TempData["Success"] = $"Category {oldCategory.Name} updated successfully.";
+                return Json(new
+                {
+                    success = true,
+                    redirectUrl = Url.Action(nameof(Index))
+                });
+            }
+
             return RedirectToAction(nameof(Index));
         }
 
@@ -251,6 +273,17 @@ public class CategoryController(DB db) : Controller
             await db.SaveChangesAsync(cancellationToken);
 
             await transaction.CommitAsync(cancellationToken);
+
+            if (IsAjaxRequest())
+            {
+                TempData["Success"] = $"Category {replacement.Name} updated successfully.";
+                return Json(new
+                {
+                    success = true,
+                    redirectUrl = Url.Action(nameof(Index))
+                });
+            }
+
             return RedirectToAction(nameof(Index));
         }
         catch
