@@ -1,15 +1,16 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MVCAssignment.Models;
 using System.Globalization;
 using System.Net.Mail;
+using Stripe.Checkout;
 
 namespace MVCAssignment.Controllers;
 
 [Authorize(Roles = "Member,Admin")]
-public class OrderController(DB db, Helper hp) : Controller
+public class OrderController(DB db, Helper hp, IConfiguration config) : Controller
 {
     private const int MaxQuantity = 10;
     private static readonly string[] OrderTypes = ["Eat-in", "Takeout"];
@@ -51,15 +52,149 @@ public class OrderController(DB db, Helper hp) : Controller
     [HttpPost]
     [Authorize(Roles = "Member")]
     public async Task<IActionResult> MakePayment(
-    string paymentMethod,
-    string orderType = "Takeout",
-    CancellationToken cancellationToken = default)
+        string paymentMethod,
+        string orderType = "Takeout",
+        CancellationToken cancellationToken = default)
     {
         if (orderType is not ("Eat-in" or "Takeout"))
             return BadRequest("Order type must be Eat-in or Takeout.");
 
         if (paymentMethod is not ("Cash" or "Card" or "E-Wallet"))
             return BadRequest("Choose a valid payment method.");
+
+        // Cash / E-Wallet: create the order straight away
+        if (paymentMethod != "Card")
+            return await PlaceOrder(paymentMethod, orderType, cancellationToken);
+
+        // Card: send the customer to Stripe first. No order is created yet.
+        var cart = hp.GetCart();
+
+        if (cart.Count == 0)
+            return RedirectToAction("ShoppingCart", "Cart");
+
+        var products = await db.FoodItems
+            .AsNoTracking()
+            .Where(item => cart.Keys.Contains(item.Id!))
+            .ToListAsync(cancellationToken);
+
+        if (products.Count != cart.Count)
+        {
+            TempData["Error"] = "One or more food items in your cart are unavailable.";
+            return RedirectToAction("ShoppingCart", "Cart");
+        }
+
+        try
+        {
+            Stripe.StripeConfiguration.ApiKey = config["Stripe:SecretKey"];
+
+            var options = new SessionCreateOptions
+            {
+                Mode = "payment",
+                SuccessUrl = Url.Action(nameof(CardSuccess), "Order", null, Request.Scheme)
+                             + "?session_id={CHECKOUT_SESSION_ID}",
+                CancelUrl = Url.Action(nameof(CardCancel), "Order", null, Request.Scheme),
+                LineItems = products.Select(p => new SessionLineItemOptions
+                {
+                    Quantity = cart[p.Id!],
+                    PriceData = new SessionLineItemPriceDataOptions
+                    {
+                        Currency = "myr",
+                        UnitAmount = (long)Math.Round(p.Price * 100),
+                        ProductData = new SessionLineItemPriceDataProductDataOptions
+                        {
+                            Name = p.Name
+                        }
+                    }
+                }).ToList()
+            };
+
+            var session = await new SessionService()
+                .CreateAsync(options, cancellationToken: cancellationToken);
+
+            // Remember this payment so the return trip can be checked
+            HttpContext.Session.SetString("StripeSessionId", session.Id);
+            HttpContext.Session.SetString("PendingOrderType", orderType);
+
+            return Redirect(session.Url);
+        }
+        catch (Stripe.StripeException)
+        {
+            TempData["PaymentError"] = "Could not start the card payment. Please try again.";
+            return RedirectToAction(nameof(Checkout));
+        }
+    }
+
+    // GET: Order/CardSuccess  (Stripe sends the customer back here after paying)
+    [HttpGet]
+    [Authorize(Roles = "Member")]
+    public async Task<IActionResult> CardSuccess(
+        [FromQuery(Name = "session_id")] string? sessionId,
+        CancellationToken cancellationToken)
+    {
+        var expected = HttpContext.Session.GetString("StripeSessionId");
+        var orderType = HttpContext.Session.GetString("PendingOrderType") ?? "Takeout";
+
+        // Must be the payment this customer started, and only usable once
+        if (string.IsNullOrEmpty(expected) || expected != sessionId)
+        {
+            TempData["PaymentError"] = "Payment failed. Please try again.";
+            return RedirectToAction(nameof(Checkout));
+        }
+
+        try
+        {
+            Stripe.StripeConfiguration.ApiKey = config["Stripe:SecretKey"];
+
+            var session = await new SessionService()
+                .GetAsync(sessionId, cancellationToken: cancellationToken);
+
+            var cart = hp.GetCart();
+            var products = await db.FoodItems
+                .AsNoTracking()
+                .Where(item => cart.Keys.Contains(item.Id!))
+                .ToListAsync(cancellationToken);
+
+            var expectedAmount = (long)Math.Round(
+                products.Sum(p => p.Price * cart.GetValueOrDefault(p.Id!)) * 100);
+
+            // Must be really paid, and for the amount currently in the cart
+            if (session.PaymentStatus != "paid" || session.AmountTotal != expectedAmount)
+            {
+                TempData["PaymentError"] = "Payment failed. Please try again.";
+                return RedirectToAction(nameof(Checkout));
+            }
+        }
+        catch (Stripe.StripeException)
+        {
+            TempData["PaymentError"] = "Payment failed. Please try again.";
+            return RedirectToAction(nameof(Checkout));
+        }
+
+        HttpContext.Session.Remove("StripeSessionId");
+        HttpContext.Session.Remove("PendingOrderType");
+
+        return await PlaceOrder("Card", orderType, cancellationToken);
+    }
+
+    // GET: Order/CardCancel  (customer pressed back / cancelled on the Stripe page)
+    [HttpGet]
+    [Authorize(Roles = "Member")]
+    public IActionResult CardCancel()
+    {
+        HttpContext.Session.Remove("StripeSessionId");
+        HttpContext.Session.Remove("PendingOrderType");
+
+        TempData["PaymentError"] = "Payment failed or was cancelled. Please try again.";
+        return RedirectToAction(nameof(Checkout));
+    }
+
+
+    // Creates the order + payment (used by Cash / E-Wallet, and by Card after Stripe succeeds)
+    private async Task<IActionResult> PlaceOrder(
+        string paymentMethod,
+        string orderType,
+        CancellationToken cancellationToken)
+    {
 
         if (!int.TryParse(
                 User.FindFirstValue(ClaimTypes.NameIdentifier),
@@ -435,6 +570,26 @@ public class OrderController(DB db, Helper hp) : Controller
         return RedirectToAction(nameof(OrderDetail), new { id });
     }
 
+    // GET: Order/OrderPreparing  (admin: all orders being prepared, oldest first)
+    [HttpGet]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> OrderPreparing(
+        CancellationToken cancellationToken)
+    {
+        var m = await db.Orders
+            .AsNoTracking()
+            .Include(o => o.User)
+            .Include(o => o.Items)
+            .ThenInclude(i => i.FoodItem)
+            .Where(o => o.OrderStatus == "Preparing")
+            .OrderBy(o => o.OrderDate)
+            .ToListAsync(cancellationToken);
+
+        if (Request.IsAjax())
+            return PartialView("_OrderPreparingList", m);
+
+        return View(m);
+    }
     // POST: Order/UpdateStatus
     [HttpPost]
     [Authorize(Roles = "Admin")]
