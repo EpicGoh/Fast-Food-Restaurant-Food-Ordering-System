@@ -8,7 +8,8 @@
 
 <form asp-action="Create"
       method="post"
-      enctype="multipart/form-data">
+      enctype="multipart/form-data"
+      data-food-item-ajax-form>
 
     <div asp-validation-summary="All" class="text-danger"></div>
 
@@ -87,4 +88,5 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script src="~/js/food-item-create.js" asp-append-version="true"></script>
+    <script src="~/js/food-item-form.js" asp-append-version="true"></script>
 }

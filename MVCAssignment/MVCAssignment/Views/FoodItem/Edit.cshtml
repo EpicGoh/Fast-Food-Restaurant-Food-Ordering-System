@@ -14,7 +14,8 @@
 <form asp-action="Edit"
       asp-route-id="@Model.Id"
       method="post"
-      enctype="multipart/form-data">
+      enctype="multipart/form-data"
+      data-food-item-ajax-form>
 
     <div asp-validation-summary="All" class="text-danger"></div>
     <input asp-for="Id" type="hidden" />
@@ -153,4 +154,5 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script src="~/js/food-item-edit.js" asp-append-version="true"></script>
+    <script src="~/js/food-item-form.js" asp-append-version="true"></script>
 }
