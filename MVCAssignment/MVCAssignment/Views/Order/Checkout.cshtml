@@ -16,6 +16,26 @@
     <p class="text-muted mb-0">Review your order and choose a payment method.</p>
 </div>
 
+@if (TempData["PaymentError"] is string paymentError)
+{
+    <div class="modal fade" id="paymentFailedModal" tabindex="-1"
+         aria-labelledby="paymentFailedTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h5 id="paymentFailedTitle" class="modal-title">Payment failed</h5>
+                    <button type="button" class="btn-close btn-close-white"
+                            data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">@paymentError</div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @if (products.Count == 0)
 {
     <div class="alert alert-info">
@@ -106,7 +126,7 @@ else
                             class="form-select w-auto"
                             required>
                         <option value="Cash">Cash</option>
-                        <option value="Card">Card (Online Banking) </option>
+                        <option value="Card">Card (Online Card Payment) </option>
                         <option value="E-Wallet">E-wallet</option>
                     </select>
                     <button class="btn btn-success" type="submit">Make Payment</button>
@@ -117,4 +137,10 @@ else
 }
 @section Scripts {
     <script src="~/js/row-photo.js" asp-append-version="true"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            const failed = document.getElementById("paymentFailedModal");
+            if (failed) new bootstrap.Modal(failed).show();
+        });
+    </script>
 }

@@ -1,0 +1,80 @@
+﻿@model IEnumerable<Order>
+
+@{
+    ViewData["Title"] = "Preparing Orders";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h1 class="mb-1">Preparing Orders</h1>
+        <p class="text-muted mb-0">Oldest first. Press Mark As Ready when an order is done.</p>
+    </div>
+    <span id="loader" class="text-muted" style="display:none">Loading...</span>
+</div>
+
+<div id="target">
+    <partial name="_OrderPreparingList" model="Model" />
+</div>
+
+@section Scripts {
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            const target = document.getElementById("target");
+            const loader = document.getElementById("loader");
+
+            if (!target) return;
+
+            // Ask the server for the cards (AJAX) and swap them in
+            async function load() {
+                if (loader) loader.style.display = "inline";
+
+                try {
+                    const response = await fetch(window.location.pathname, {
+                        headers: { "X-Requested-With": "XMLHttpRequest" }
+                    });
+
+                    if (!response.ok) throw new Error("Unable to load orders.");
+
+                    target.innerHTML = await response.text();
+                } catch (error) {
+                    console.error(error);
+                } finally {
+                    if (loader) loader.style.display = "none";
+                }
+            }
+
+            // Mark As Ready: save, then reload the cards (the order disappears)
+            target.addEventListener("click", async event => {
+                const button = event.target instanceof Element
+                    ? event.target.closest("button.js-ready")
+                    : null;
+
+                if (!button) return;
+
+                button.disabled = true;
+
+                try {
+                    const response = await fetch(button.dataset.url, {
+                        method: "POST",
+                        headers: { "X-Requested-With": "XMLHttpRequest" },
+                        body: new URLSearchParams({
+                            OrderId: button.dataset.id,
+                            OrderStatus: "Ready"
+                        })
+                    });
+
+                    if (!response.ok) throw new Error(await response.text());
+                } catch (error) {
+                    console.error(error);
+                    button.disabled = false;
+                    return;
+                }
+
+                load();
+            });
+
+            // New orders appear without a manual refresh
+            setInterval(load, 30000);
+        });
+    </script>
+}

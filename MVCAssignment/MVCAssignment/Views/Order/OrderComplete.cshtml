@@ -10,7 +10,7 @@
         <p class="text-muted">
             Your order <strong>#@Model.OrderId</strong> has been placed.
         </p>
-        <p>Status: <span class="badge text-bg-secondary">@Model.OrderStatus</span></p>
+        <p>Status: <span class="badge text-bg-danger">@Model.OrderStatus</span></p>
         <p>Payment: <strong>@(Model.Payment?.PaymentStatus ?? "Unknown")</strong></p>
 
         @if (Model.Payment?.PaymentStatus == "Pending")
