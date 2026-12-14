@@ -1,0 +1,95 @@
+﻿@model Dictionary<string, int>
+
+@{
+    ViewData["Title"] = "Order Category Distribution";
+    var total = Model.Values.Sum();
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="mb-1">Order Category Distribution</h1>
+        <p class="text-muted mb-0">Number of food items ordered, by category.</p>
+    </div>
+
+    <a class="btn btn-outline-secondary"
+       asp-controller="Order"
+       asp-action="Order">
+        Back to orders
+    </a>
+</div>
+
+@if (Model.Count == 0)
+{
+    <div class="alert alert-info">There are no ordered items to show yet.</div>
+}
+else
+{
+    <div class="card border-0 shadow-sm">
+        <div class="card-body">
+            <div class="row align-items-center g-4">
+                <div class="col-12 col-lg-7">
+                    <div style="max-width:480px;margin:0 auto">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="col-12 col-lg-5">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Category</th>
+                                <th scope="col" class="text-end">Items</th>
+                                <th scope="col" class="text-end">Share</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var (name, count) in Model)
+                            {
+                                <tr>
+                                    <td>@name</td>
+                                    <td class="text-end">@count</td>
+                                    <td class="text-end">@((count * 100.0 / total).ToString("0.#"))%</td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <th>Total</th>
+                                <th class="text-end">@total</th>
+                                <th></th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+   
+}
+
+@section Scripts {
+    @if (Model.Count > 0)
+    {
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+        <script>
+            const labels = @Json.Serialize(Model.Keys.ToArray());
+            const counts = @Json.Serialize(Model.Values.ToArray());
+
+            // One distinct colour per category
+            const colors = labels.map((_, i) =>
+                `hsl(${Math.round((i * 360) / labels.length)}, 65%, 55%)`);
+
+            new Chart(document.getElementById("categoryChart"), {
+                type: "pie",
+                data: {
+                    labels: labels,
+                    datasets: [{ data: counts, backgroundColor: colors }]
+                },
+                options: {
+                    plugins: { legend: { position: "bottom" } }
+                }
+            });
+        </script>
+    }
+}

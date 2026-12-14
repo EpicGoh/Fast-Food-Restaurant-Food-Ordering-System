@@ -258,10 +258,7 @@ public class OrderController(DB db, Helper hp, IConfiguration config) : Controll
         {
             UserId = user.UserId,
             User = user,
-            QueueNumber =
-                (await db.Orders.MaxAsync(
-                    existingOrder => (int?)existingOrder.QueueNumber,
-                    cancellationToken) ?? 0) + 1,
+            QueueNumber = Random.Shared.Next(1, 1000),
             OrderType = orderType,
             OrderStatus = "Preparing",
             OrderDate = DateTime.UtcNow,
@@ -587,6 +584,32 @@ public class OrderController(DB db, Helper hp, IConfiguration config) : Controll
 
         if (Request.IsAjax())
             return PartialView("_OrderPreparingList", m);
+
+        return View(m);
+    }
+    // GET: Order/OrderDistribution
+    // Items ordered per category. Admins: all orders; members: their own.
+    [HttpGet]
+    public async Task<IActionResult> OrderDistribution(
+        CancellationToken cancellationToken)
+    {
+        var lines = db.OrderFoodItems.AsNoTracking().AsQueryable();
+
+        if (!User.IsInRole("Admin"))
+        {
+            if (!TryGetUserId(out var userId))
+                return Challenge();
+
+            lines = lines.Where(line => line.Order!.UserId == userId);
+        }
+
+        var rows = await lines
+            .GroupBy(line => line.FoodItem!.Category.Name)
+            .Select(g => new { Name = g.Key, Count = g.Sum(line => line.Quantity) })
+            .OrderByDescending(r => r.Count)
+            .ToListAsync(cancellationToken);
+
+        var m = rows.ToDictionary(r => r.Name ?? "Uncategorised", r => r.Count);
 
         return View(m);
     }
