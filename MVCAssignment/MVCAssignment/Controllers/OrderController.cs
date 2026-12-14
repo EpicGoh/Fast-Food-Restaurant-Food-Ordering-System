@@ -526,6 +526,7 @@ public class OrderController(DB db, Helper hp, IConfiguration config) : Controll
     [Authorize(Roles = "Member")]
     public async Task<IActionResult> SendReceipt(
         int id,
+        string? returnTo,
         CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId))
@@ -566,7 +567,9 @@ public class OrderController(DB db, Helper hp, IConfiguration config) : Controll
             TempData["ReceiptMessage"] = "Could not send the e-receipt. Please try again later.";
         }
 
-        return RedirectToAction(nameof(OrderDetail), new { id });
+        return returnTo == "complete"
+    ? RedirectToAction(nameof(OrderComplete), new { id })
+    : RedirectToAction(nameof(OrderDetail), new { id });
     }
 
     // GET: Order/OrderPreparing  (admin: all orders being prepared, oldest first)

@@ -6,6 +6,10 @@
 
 <div class="card border-0 shadow-sm">
     <div class="card-body text-center py-5">
+        @if (TempData["ReceiptMessage"] is string receiptMessage)
+        {
+            <div class="alert alert-info py-2">@receiptMessage</div>
+        }
         <h1 class="h3">Order complete</h1>
         <p class="text-muted">
             Your order <strong>#@Model.OrderId</strong> has been placed.
@@ -33,6 +37,13 @@
                asp-action="Order">
                 My orders
             </a>
+            <form asp-controller="Order"
+                  asp-action="SendReceipt"
+                  asp-route-id="@Model.OrderId"
+                  asp-route-returnTo="complete"
+                  method="post">
+                <button type="submit" class="btn btn-primary">Send E-Receipt</button>
+            </form>
         </div>
     </div>
 </div>
