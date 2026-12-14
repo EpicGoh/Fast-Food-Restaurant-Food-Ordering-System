@@ -6,7 +6,7 @@
 
 <h1>Create Category</h1>
 
-<form asp-action="Create" method="post">
+<form asp-action="Create" method="post" data-category-ajax-form>
     <div asp-validation-summary="ModelOnly" class="text-danger"></div>
 
     <div class="mb-3">
@@ -32,4 +32,5 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/category-form.js" asp-append-version="true"></script>
 }

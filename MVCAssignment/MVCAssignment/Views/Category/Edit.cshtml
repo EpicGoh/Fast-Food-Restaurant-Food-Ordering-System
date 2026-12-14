@@ -9,7 +9,9 @@
 <form asp-action="Edit"
       asp-route-id="@Model.OriginalId"
       method="post"
-      id="categoryEditForm">
+      id="categoryEditForm"
+      data-category-ajax-form>
+    >
 
     <div asp-validation-summary="ModelOnly" class="text-danger"></div>
 
@@ -45,5 +47,5 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
-    <script src="~/js/category-edit.js" asp-append-version="true"></script>
+    <script src="~/js/category-form.js" asp-append-version="true"></script>
 }
