@@ -138,7 +138,7 @@ async function loadFoods() {
                                 ${escapeHtml(item.categoryName)}
                             </p>
                             <p class="fw-bold mb-2">
-                                ${formatPrice(item.price)}
+                            RM ${item.price.toFixed(2)}
                             </p>
 
                             ${soldOut
